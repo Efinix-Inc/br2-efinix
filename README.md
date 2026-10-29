@@ -170,7 +170,9 @@ Follow these documents to generate the custom soc.
 
 ## Software: Build OpenSBI, U-Boot and Linux
 
-Please note that you need to generate the SoC first before proceed with this section. Follow these steps to build Linux image, OpenSBI and U-boot for Ti375C529 development kit using precompiled bitstream of Efinity project at [boards/efinix/ti375c529/hardware/unified_hw/unified_hw.zip](boards/efinix/ti375c529/hardware/unified_hw/unified_hw.zip).
+This build flow uses the Ti375C529 development kit preconfigure Efinity project as an example. For other supported preconfigure Efinity project, refer to the corresponding links provided in the [Use Preconfigured Efinity Project](#1-use-preconfigure-efinity-project) section.
+
+Before proceeding, ensure that the SoC has been generated, or that a suitable precompiled FPGA bitstream is available. This guide describes how to build the Linux image, OpenSBI, and U-Boot for the Ti375C529 development kit preconfigure Efinity project.
 
 To build Linux image on other supported devices see [Build Linux Image](docs/buildroot/build_linux_image.md) document.
 
@@ -196,14 +198,21 @@ To build Linux image on other supported devices see [Build Linux Image](docs/bui
    source init.sh ti375c529 \
    boards/efinix/ti375c529/hardware/unified_hw/soc.h -u
    ```
-   
-   ### For RV64
-   
-   Precompiled bitstream of Efinity project file is located at [boards/efinix/ti375c529/hardware/soc_RV64/soc_RV64.zip](boards/efinix/ti375c529/hardware/soc_RV64/soc_RV64.zip).
+
+The corresponding precompiled bitstream is available at:
+boards/efinix/ti375c529/hardware/unified_hw/unified_hw.zip
+Note: For the Ti375C529 unified hardware configuration, U-Boot boots Linux from eMMC by default.
+To boot Linux from the SD card, enter the following command in the U-Boot shell after each power-on:
+```bash
+run sd_bootcmd
+```
+
+Alternatively, change the U-Boot bootcmd environment variable to boot from the SD card by default, then save the environment and reboot:
+After saving the environment, U-Boot will use the updated boot command on subsequent boots.
    
    ```bash
-   source init.sh ti375c529 \
-   boards/efinix/ti375c529/hardware/soc_RV64/soc.h -m64 -u
+   setenv bootcmd 'run sd_bootcmd'
+   saveenv
    ```
 
 4. Build the Linux.

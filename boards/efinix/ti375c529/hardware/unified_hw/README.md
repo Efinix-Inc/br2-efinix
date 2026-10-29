@@ -154,6 +154,20 @@ Steps to buid the Linux image for unified hardware design.
 
 7. Access the board serial console over USB UART. See [accessing uart terminal](../../../../../docs/accessing_uart_terminal.md) document.
 
+   Note: For the Ti375C529 unified hardware configuration, U-Boot boots Linux from eMMC by default.
+   To boot Linux from the SD card, enter the following command in the U-Boot shell after each power-on:
+
+   ```bash
+   run sd_bootcmd
+   ```
+
+   Alternatively, change the U-Boot bootcmd environment variable to boot from the SD card by default, then save the environment and reboot:
+   After saving the environment, U-Boot will use the updated boot command on subsequent boots.
+
+   ```bash
+   setenv bootcmd 'run sd_bootcmd'
+   saveenv
+   ```
 ## Demo
 
 See [evsoc_camera](../../../../../package/evsoc_camera/README.md) tutorial.
