@@ -35,6 +35,8 @@
 #define VEX_CLINT_MTIMER_ADDR	(SYSTEM_CLINT_CTRL + VEX_CLINT_MTIME_LO)
 #define VEX_CLINT_MTIMECMP_ADDR (SYSTEM_CLINT_CTRL + VEX_CLINT_MTIMECMP_LO)
 
+#define VEX_BOOT_HART		0
+
 static struct aclint_mswi_data mswi = {
 	.addr = VEX_CLINT_MSWI_ADDR,
 	.size = ACLINT_MSWI_SIZE,
@@ -101,7 +103,13 @@ static int vex_timer_init(void)
 	return aclint_mtimer_cold_init(&mtimer, NULL);
 }
 
+static bool vex_cold_boot_allowed(u32 hartid)
+{
+	return hartid == VEX_BOOT_HART;
+}
+
 const struct sbi_platform_operations platform_ops = {
+	.cold_boot_allowed	= vex_cold_boot_allowed,
 	.early_init		= vex_early_init,
 	.final_init		= vex_final_init,
 	.irqchip_init		= vex_irqchip_init,
