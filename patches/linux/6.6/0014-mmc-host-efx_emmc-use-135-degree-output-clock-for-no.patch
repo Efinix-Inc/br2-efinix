@@ -1,0 +1,169 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Teoh Choon Zone <czteoh@efinixinc.com>
+Date: Thu, 5 Nov 2026 23:41:39 +0800
+Subject: [PATCH] mmc: host: efx_emmc: use 135 degree output clock for
+ non-HS400 modes
+
+The output (Tx) clock PLL phase is only programmed when entering HS200
+(135 degrees) or HS400 (90 degrees). Identification, legacy, HS and
+DDR52 inherit whatever phase the FPGA reset value or the bootloader
+left behind, and the phase is not restored after falling back from
+HS400. Some eMMC devices (e.g. Swissbit SM1700BB004GI-1) fail at
+90 degrees.
+
+Program the default 135 degree phase in init_hw before card
+identification and restore it for legacy/HS/DDR52 timings. Track the
+programmed phase so the 50 ms PLL reconfiguration is skipped when the
+phase is unchanged.
+
+Allow both phases to be overridden from the device tree via
+"efinix,tx-clk-shift" and "efinix,hs400-tx-clk-shift" (0..7, 45 degree
+steps).
+
+Signed-off-by: Teoh Choon Zone <czteoh@efinixinc.com>
+---
+ drivers/mmc/host/efx_emmc.h          |  5 +++++
+ drivers/mmc/host/efx_emmc_core.c     | 13 +++++++++----
+ drivers/mmc/host/efx_emmc_platform.c | 19 +++++++++++++++++++
+ drivers/mmc/host/efx_emmc_tuning.c   |  5 +++--
+ 4 files changed, 36 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/mmc/host/efx_emmc.h b/drivers/mmc/host/efx_emmc.h
+index 1f04ed3..2e76d80 100644
+--- a/drivers/mmc/host/efx_emmc.h
++++ b/drivers/mmc/host/efx_emmc.h
+@@ -177,6 +177,8 @@
+ #define EMMC_BASE_CLK_SHIFT_PORT        3
+ #define EMMC_BASE_CLK_SHIFT_90          2
+ #define EMMC_BASE_CLK_SHIFT_135         3
++/* Output clock phase for all modes except HS400 */
++#define EMMC_BASE_CLK_SHIFT_DEFAULT     EMMC_BASE_CLK_SHIFT_135
+ 
+ struct efx_adma_desc {
+ 	u16 attr;
+@@ -227,6 +229,9 @@ struct efx_emmc_host {
+ 	u32 hs400_margin;
+ 	u32 hs400_default_sample;
+ 	u32 hs400_default_pll;
++	u32 tx_clk_shift;	/* current output clock phase */
++	u32 tx_shift_default;	/* non-HS400 output clock phase */
++	u32 tx_shift_hs400;	/* HS400 output clock phase */
+ 	bool tuning_done;
+ 	bool tuning_in_progress;
+ 	bool tuning_crc_error;
+diff --git a/drivers/mmc/host/efx_emmc_core.c b/drivers/mmc/host/efx_emmc_core.c
+index 0fbaf5c..b93e3d1 100644
+--- a/drivers/mmc/host/efx_emmc_core.c
++++ b/drivers/mmc/host/efx_emmc_core.c
+@@ -667,9 +667,14 @@ void efx_emmc_set_timing(struct efx_emmc_host *host, unsigned int timing)
+ 	case MMC_TIMING_LEGACY:
+ 	case MMC_TIMING_MMC_HS:
+ 		reg &= ~EFX_EMMC_DATA_SAMPLING_MODE;
++		/* Restore default phase, e.g. after HS400 fallback */
++		if (host->tx_clk_shift != host->tx_shift_default)
++			efx_emmc_base_clk_shift(host, host->tx_shift_default);
+ 		break;
+ 	case MMC_TIMING_MMC_DDR52:
+ 		reg |= EFX_EMMC_DATA_SAMPLING_MODE;
++		if (host->tx_clk_shift != host->tx_shift_default)
++			efx_emmc_base_clk_shift(host, host->tx_shift_default);
+ 		host->tuning_done = true;
+ 		set_bit(timing, &host->tuned_timing_modes);
+ 		break;
+@@ -680,12 +685,12 @@ void efx_emmc_set_timing(struct efx_emmc_host *host, unsigned int timing)
+ 		    host->tuning_done = false;
+ 		    efx_emmc_set_timing_config(host, host->hs200_sample_count,
+                                                host->hs200_pll_shift, EMMC_BASE_CLK_CAL_PORT);
+-		    efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_135);
++		    efx_emmc_base_clk_shift(host, host->tx_shift_default);
+ 		    dev_dbg(&host->pdev->dev, "HS200 mode - tuning required\n");
+ 		} else {
+ 		    efx_emmc_set_timing_config(host, host->hs200_sample_count,
+ 		                               host->hs200_pll_shift, EMMC_BASE_CLK_CAL_PORT);
+-		    efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_135);
++		    efx_emmc_base_clk_shift(host, host->tx_shift_default);
+ 		    dev_dbg(&host->pdev->dev,
+ 		            "HS200 mode - already tuned, restored timing (sample=%u, pll=%u)\n",
+ 		            host->hs200_sample_count, host->hs200_pll_shift);
+@@ -699,7 +704,7 @@ void efx_emmc_set_timing(struct efx_emmc_host *host, unsigned int timing)
+ 		    u32 initial_pll = host->hs400_default_pll;
+ 
+ 		    efx_emmc_set_timing_config(host, initial_sample, initial_pll, EMMC_BASE_CLK_CAL_PORT);
+-		    efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_90);
++		    efx_emmc_base_clk_shift(host, host->tx_shift_hs400);
+ 		    needs_tuning = true;
+ 		    host->tuning_done = false;
+ 		    host->hs400_retune_pending = true;
+@@ -715,7 +720,7 @@ void efx_emmc_set_timing(struct efx_emmc_host *host, unsigned int timing)
+ 		} else {
+ 		    efx_emmc_set_timing_config(host, host->hs400_sample_count,
+ 		                               host->hs400_pll_shift, EMMC_BASE_CLK_CAL_PORT);
+-		    efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_90);
++		    efx_emmc_base_clk_shift(host, host->tx_shift_hs400);
+ 		    dev_info(&host->pdev->dev,
+ 		             "HS400 mode - already tuned, restored timing (sample=%u, pll=%u)\n",
+ 		             host->hs400_sample_count, host->hs400_pll_shift);
+diff --git a/drivers/mmc/host/efx_emmc_platform.c b/drivers/mmc/host/efx_emmc_platform.c
+index 8519ce3..0646b39 100644
+--- a/drivers/mmc/host/efx_emmc_platform.c
++++ b/drivers/mmc/host/efx_emmc_platform.c
+@@ -91,6 +91,9 @@ int efx_emmc_init_hw(struct efx_emmc_host *host)
+ 
+ 	efx_emmc_reset_hw(host);
+ 
++	/* Set output clock phase before card identification */
++	efx_emmc_base_clk_shift(host, host->tx_shift_default);
++
+ 	caps = efx_emmc_readl(host, EFX_EMMC_HOST_CAPABILITIES);
+ 	host->base_clk = (caps & 0x3FF) * 1000000; 
+ 
+@@ -186,6 +189,22 @@ int efx_emmc_probe(struct platform_device *pdev)
+ 		 host->hs400_default_sample, host->hs400_default_pll);
+ 	}
+ 
++	host->tx_shift_default = EMMC_BASE_CLK_SHIFT_DEFAULT;
++	host->tx_shift_hs400 = EMMC_BASE_CLK_SHIFT_90;
++	of_property_read_u32(pdev->dev.of_node, "efinix,tx-clk-shift",
++			     &host->tx_shift_default);
++	of_property_read_u32(pdev->dev.of_node, "efinix,hs400-tx-clk-shift",
++			     &host->tx_shift_hs400);
++	if (host->tx_shift_default >= EFX_EMMC_MAX_PLL_SHIFT ||
++	    host->tx_shift_hs400 >= EFX_EMMC_MAX_PLL_SHIFT) {
++		dev_err(&pdev->dev, "invalid efinix,*tx-clk-shift (0..%d)\n",
++			EFX_EMMC_MAX_PLL_SHIFT - 1);
++		ret = -EINVAL;
++		goto err_free_host;
++	}
++	dev_info(&pdev->dev, "TX clock shift: default=%u hs400=%u\n",
++		 host->tx_shift_default, host->tx_shift_hs400);
++
+ 	// Tuning map result selection
+ 	// Default is based on center of the map result
+ 	if (of_property_read_bool(pdev->dev.of_node, "tuning_result_selection_edge")) {
+diff --git a/drivers/mmc/host/efx_emmc_tuning.c b/drivers/mmc/host/efx_emmc_tuning.c
+index a663a1f..9bc9818 100644
+--- a/drivers/mmc/host/efx_emmc_tuning.c
++++ b/drivers/mmc/host/efx_emmc_tuning.c
+@@ -53,6 +53,7 @@ void efx_emmc_base_clk_shift(struct efx_emmc_host *host, u32 pll_shift)
+ 	u32 sample_cnt_value = 0;
+ 	sample_cnt_value = (efx_emmc_readl(host, EFX_EMMC_BASE_REG1) >> 16 ) & 0xFFFF;
+ 	efx_emmc_set_timing_config(host, sample_cnt_value, pll_shift, EMMC_BASE_CLK_SHIFT_PORT);
++	host->tx_clk_shift = pll_shift;
+ }
+ 
+ int efx_emmc_execute_tuning_command(struct efx_emmc_host *host, int bus_width)
+@@ -455,9 +456,9 @@ int efx_emmc_execute_tuning(struct mmc_host *mmc, u32 opcode)
+ 		efx_emmc_set_timing_config(host, sample, pll, EMMC_BASE_CLK_CAL_PORT);
+ 
+ 		if (mmc->ios.timing == MMC_TIMING_MMC_HS200)
+-			efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_135);
++			efx_emmc_base_clk_shift(host, host->tx_shift_default);
+ 		else if (mmc->ios.timing == MMC_TIMING_MMC_HS400)
+-			efx_emmc_base_clk_shift(host, EMMC_BASE_CLK_SHIFT_90);
++			efx_emmc_base_clk_shift(host, host->tx_shift_hs400);
+ 
+ 		dev_info(&host->pdev->dev,
+ 			"Tuning skipped: already successfully tuned for timing=%u (sample=%u, pll=%u)\n",
+-- 
+2.43.0
+

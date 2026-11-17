@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Teoh Choon Zone <czteoh@efinixinc.com>
+Date: Thu, 5 Nov 2026 23:41:39 +0800
+Subject: [PATCH] mmc: efx_emmc: use 135 degree output clock for init and
+ non-HS400 modes
+
+The v1.3 tuning port programs the output (Tx) clock PLL phase to
+90 degrees at probe and only reprograms it when entering HS200 or
+HS400. Card identification, legacy and HS52 therefore run at
+90 degrees, which some eMMC devices (e.g. Swissbit SM1700BB004GI-1)
+do not tolerate: enumeration fails before tuning is ever reached and
+the board does not boot.
+
+Use 135 degrees, the fixed phase used by earlier designs, as the
+default output phase for probe, identification, legacy/HS52 and HS200,
+and only use 90 degrees for HS400. Program the phase on every
+set_ios so a fallback from a failed HS400 switch restores the default.
+Force the initial write so a phase left by a previous boot stage is
+always overwritten.
+
+Allow both phases to be overridden from the device tree via
+"efinix,tx-clk-shift" and "efinix,hs400-tx-clk-shift" (0..7, 45 degree
+steps), and print the phases in use at probe.
+
+Signed-off-by: Teoh Choon Zone <czteoh@efinixinc.com>
+---
+ drivers/mmc/efx_emmc.c | 33 +++++++++++++++++++++++++++------
+ 1 file changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/mmc/efx_emmc.c b/drivers/mmc/efx_emmc.c
+index 332c5d6..efbda68 100644
+--- a/drivers/mmc/efx_emmc.c
++++ b/drivers/mmc/efx_emmc.c
+@@ -153,6 +153,9 @@
+ #define EFX_EMMC_BASE_CLK_SHIFT_PORT     3
+ #define EFX_EMMC_HS200_CLK_SHIFT         3 /* 135 degrees */
+ #define EFX_EMMC_HS400_CLK_SHIFT         2 /* 90 degrees */
++/* Output clock phase for all modes except HS400 */
++#define EFX_EMMC_DEFAULT_CLK_SHIFT       EFX_EMMC_HS200_CLK_SHIFT
++#define EFX_EMMC_CLK_SHIFT_INVALID       (~0u)
+ 
+ /* Hardware specific constants from documentation */
+ #define EFX_EMMC_RESET_PULSE_WIDTH      1         /* 1us minimum */
+@@ -193,6 +196,8 @@ struct efx_emmc_host {
+ 	bool tuning_edge;
+ 	bool sampling_right_half;
+ 	u32 clock_shift;
++	u32 tx_shift_default;
++	u32 tx_shift_hs400;
+ };
+ 
+ #if CONFIG_IS_ENABLED(MMC_SUPPORTS_TUNING)
+@@ -752,10 +757,11 @@ static int efx_emmc_set_ios(struct udevice *dev)
+ 		efx_emmc_set_bus_mode(host, mmc->bus_width, mmc->ddr_mode);
+ 
+ #if CONFIG_IS_ENABLED(MMC_SUPPORTS_TUNING)
+-	if (mmc->selected_mode == MMC_HS_200)
+-		efx_emmc_set_clock_shift(host, EFX_EMMC_HS200_CLK_SHIFT);
+-	else if (mmc->selected_mode == MMC_HS_400)
+-		efx_emmc_set_clock_shift(host, EFX_EMMC_HS400_CLK_SHIFT);
++	/* Set output clock phase for every mode, including HS400 fallback */
++	if (mmc->selected_mode == MMC_HS_400)
++		efx_emmc_set_clock_shift(host, host->tx_shift_hs400);
++	else
++		efx_emmc_set_clock_shift(host, host->tx_shift_default);
+ 
+ 	if (host->tuned && mmc->selected_mode != MMC_HS_200 &&
+ 	    mmc->selected_mode != MMC_HS_400) {
+@@ -940,9 +946,10 @@ static int efx_emmc_init_hw(struct efx_emmc_host *host)
+ 	efx_emmc_writel(host, EFX_EMMC_INT_ALL_MASK, EFX_EMMC_INT_STATUS);
+ 
+ #if CONFIG_IS_ENABLED(MMC_SUPPORTS_TUNING)
+-	/* v1.3 PLL defaults: receive clock 0 degrees, output clock 90 degrees. */
++	/* Force output clock phase write; do not rely on the PLL reset value */
+ 	efx_emmc_set_tuning(host, 0, 0);
+-	efx_emmc_set_clock_shift(host, EFX_EMMC_HS400_CLK_SHIFT);
++	host->clock_shift = EFX_EMMC_CLK_SHIFT_INVALID;
++	efx_emmc_set_clock_shift(host, host->tx_shift_default);
+ #endif
+ 
+ 	/* Set initial bus width to 1-bit */
+@@ -1010,6 +1017,20 @@ static int efx_emmc_probe(struct udevice *dev)
+ 		dev_err(dev, "invalid efinix,sampling-window '%s'\n", property);
+ 		return -EINVAL;
+ 	}
++	host->tx_shift_default = dev_read_u32_default(dev, "efinix,tx-clk-shift",
++						      EFX_EMMC_DEFAULT_CLK_SHIFT);
++	host->tx_shift_hs400 = dev_read_u32_default(dev,
++						    "efinix,hs400-tx-clk-shift",
++						    EFX_EMMC_HS400_CLK_SHIFT);
++	if (host->tx_shift_default >= EFX_EMMC_TUNING_PLL_SHIFTS ||
++	    host->tx_shift_hs400 >= EFX_EMMC_TUNING_PLL_SHIFTS) {
++		dev_err(dev, "invalid efinix,*tx-clk-shift (0..%d)\n",
++			EFX_EMMC_TUNING_PLL_SHIFTS - 1);
++		return -EINVAL;
++	}
++	printf("eMMC TX clock shift: default=%u (%u deg), hs400=%u (%u deg)\n",
++	       host->tx_shift_default, host->tx_shift_default * 45,
++	       host->tx_shift_hs400, host->tx_shift_hs400 * 45);
+ 
+ 	/* Get eMMC controller base address */
+ 	addr = dev_read_addr_index(dev, 0);
+-- 
+2.43.0
+
