@@ -20,6 +20,14 @@ unset USE_EMMC_BOOT
 BOARD=$1
 SOC_H=$2
 
+EXAMPLE_DESIGN=0
+X11_GRAPHICS=0
+RECONFIGURE=0
+UNIFIED_HW=0
+USE_EMMC_BOOT=0
+EXTRA_HW_FEATURES=""
+UNIFIED_HW=""
+
 HW_FEATURES=""
 MACHINE_ARCH="32"
 INPUT_FILE="VERSION"
@@ -159,7 +167,7 @@ function sanity_check()
 		return 1
 	fi
 
-	if [[ $UNIFIED_HW ]]; then
+	if [[ "$UNIFIED_HW" -eq 1 ]]; then
 		if [[ $BOARD == "ti375c529" || $BOARD == "ti180j484" || $BOARD == "ti375n1156" ]]; then
 			pr_info "board $BOARD support unified hardware design"
 		else
@@ -210,7 +218,7 @@ function check_soc_configuration()
 	grep -q SYSTEM_CORES_COUNT $SOC_H || echo "#define SYSTEM_CORES_COUNT $cpu_count" >> $SOC_H
 
 	# append addresses for AXI interconnect to soc.h
-	if [ $UNIFIED_HW ] || [ $EXAMPLE_DESIGN ]; then
+	if [ "$UNIFIED_HW" -eq 1 ] || [ "$EXAMPLE_DESIGN" -eq 1 ]; then
 
 		sed -i '/SYSTEM_AXI_A_BMB/d' $SOC_H
 		pr_info "Append addresses for AXI interconnect"
@@ -335,11 +343,12 @@ function generate_device_tree() {
 	local -a hw_features=()
 
 	local override_tag=""
-	if [[ -n "${UNIFIED_HW:-}" ]]; then
+	if [[ "$UNIFIED_HW" -eq 1 ]]; then
 		override_tag="unified_hw"
-	elif [[ -n "${EXAMPLE_DESIGN}" ]]; then
+	elif [[ "$EXAMPLE_DESIGN" -eq 1 ]]; then
 		override_tag="example_design"
 	fi
+
 
 	local override_linux_dt="$linux_dt_config/$MACHINE_ARCH/$override_tag"
 	local override_uboot_dt="$uboot_dt_config/$MACHINE_ARCH/$override_tag"
@@ -523,7 +532,7 @@ function append_uboot_fragments()
 
 	# Add storage-specific u-boot fragment to the build configuration
 	local storage_fragment=""
-	if [ "$USE_EMMC_BOOT" = "1" ]; then
+	if [ "$USE_EMMC_BOOT" -eq 1 ]; then
 		pr_info "Adding eMMC u-boot configuration fragment to build config"
 		storage_fragment="\$(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/u-boot/uboot_emmc_defconfig"
 	else
@@ -728,7 +737,7 @@ function add_packages()
 	pr_info "Append ${BR2_DEFCONFIG_DIR}/extra_packages_fragment"
 	cat ${BR2_DEFCONFIG_DIR}/extra_packages_fragment >> ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG}
 
-        if [ $UNIFIED_HW ]; then
+        if [ "$UNIFIED_HW" -eq 1 ]; then
 		pr_info "Append ${BR2_DEFCONFIG_DIR}/evsoc_fragment"
 		grep -q EVSOC ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG} || \
 		cat ${BR2_DEFCONFIG_DIR}/evsoc_fragment >> ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG}
@@ -741,7 +750,7 @@ function add_packages()
 
 	fi
 
-        if [ $X11_GRAPHICS ]; then
+        if [ "$X11_GRAPHICS" -eq 1 ]; then
 		pr_info "Append ${BR2_DEFCONFIG_DIR}/x11_fragment"
                 grep -q BR2_PACKAGE_DESKTOP_ENVIRONMENT ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG} || \
 		cat ${BR2_DEFCONFIG_DIR}/x11_fragment >> ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG}
@@ -810,7 +819,7 @@ function parser()
 				EXTRA_HW_FEATURES+=${OPTARG}
 				;;
 			x)
-				if [ "$UNIFIED_HW" = "1" ]; then
+				if [ $UNIFIED_HW == 1 ]; then
 					X11_GRAPHICS=1
 					EXTRA_HW_FEATURES="sdhc,ethernet,fb,dma,usb,"
 					if [ $BOARD = "ti375c529" ]; then
@@ -876,7 +885,7 @@ fi
 
 sanity_check || return 1
 
-if [ $EXAMPLE_DESIGN ]; then
+if [ "$EXAMPLE_DESIGN" -eq 1 ]; then
 	if [ "$BOARD" = "ti60f225" ]; then
 		EXTRA_HW_FEATURES+="ethernet,"
 	fi
