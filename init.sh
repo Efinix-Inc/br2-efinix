@@ -18,6 +18,14 @@ unset USE_EMMC_BOOT
 unset OPENAMP_BUILD
 unset KERNEL_SELECTION
 
+EXAMPLE_DESIGN=0
+X11_GRAPHICS=0
+RECONFIGURE=0
+UNIFIED_HW=0
+USE_EMMC_BOOT=0
+EXTRA_HW_FEATURES=""
+OPENAMP_BUILD=0
+
 BOARD=$1
 SOC_H=$2
 
@@ -162,7 +170,7 @@ function sanity_check()
 		return 1
 	fi
 
-	if [[ $UNIFIED_HW ]]; then
+	if [[ "$UNIFIED_HW" -eq 1 ]]; then
 		if [[ $BOARD == "ti375c529" || $BOARD == "ti180j484" || $BOARD == "ti375n1156" ]]; then
 			pr_info "board $BOARD support unified hardware design"
 		else
@@ -202,7 +210,7 @@ function check_soc_configuration()
 	grep -q SYSTEM_CORES_COUNT $SOC_H || echo "#define SYSTEM_CORES_COUNT $cpu_count" >> $SOC_H
 
 	# append addresses for AXI interconnect to soc.h
-	if [ $UNIFIED_HW ] || [ $EXAMPLE_DESIGN ]; then
+	if [ "$UNIFIED_HW" -eq 1 ] || [ "$EXAMPLE_DESIGN" -eq 1 ]; then
 
 		sed -i '/SYSTEM_AXI_A_BMB/d' $SOC_H
 		pr_info "Append addresses for AXI interconnect"
@@ -385,9 +393,9 @@ function generate_device_tree() {
 	local -a hw_features=()
 
 	local override_tag=""
-	if [[ -n "${UNIFIED_HW:-}" ]]; then
+	if [[ "$UNIFIED_HW" -eq 1 ]]; then
 		override_tag="unified_hw"
-	elif [[ -n "${EXAMPLE_DESIGN}" ]]; then
+	elif [[ "$EXAMPLE_DESIGN" -eq 1 ]]; then
 		override_tag="example_design"
 	fi
 
@@ -475,7 +483,7 @@ function generate_device_tree() {
 		if [[ "$type" == "linux" ]]; then
 			add_cfg_if_exists cmd "$config_dir/$MACHINE_ARCH/reserved_memory.json"
 		fi
-		if [[ "$type" == "linux" && -n "${UNIFIED_HW:-}" ]] && contains_feature "remoteproc"; then
+		if [[ "$type" == "linux" && "$UNIFIED_HW" -eq 1 ]] && contains_feature "remoteproc"; then
 			add_cfg_if_exists cmd "$config_dir/$MACHINE_ARCH/unified_hw/remoteproc.json"
 		fi
 		# Features configs
@@ -576,7 +584,7 @@ function prepare_buildroot_env()
 
 	# Add storage-specific u-boot fragment to the build configuration
 	local storage_fragment=""
-	if [ "$USE_EMMC_BOOT" = "1" ]; then
+	if [ "$USE_EMMC_BOOT" -eq 1 ]; then
 		pr_info "Adding eMMC u-boot configuration fragment to build config"
 		storage_fragment="\$(BR2_EXTERNAL_EFINIX_PATH)/boards/efinix/common/u-boot/uboot_emmc_defconfig"
 	else
@@ -772,19 +780,19 @@ function add_packages()
 	pr_info "Append ${BR2_DEFCONFIG_DIR}/extra_packages_fragment"
 	cat ${BR2_DEFCONFIG_DIR}/extra_packages_fragment >> ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG}
 
-        if [ $UNIFIED_HW ]; then
+        if [ "$UNIFIED_HW" -eq 1 ]; then
 		pr_info "Append ${BR2_DEFCONFIG_DIR}/evsoc_fragment"
 		grep -q EVSOC ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG} || \
 		cat ${BR2_DEFCONFIG_DIR}/evsoc_fragment >> ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG}
 	fi
 
-	if [ $OPENAMP_BUILD ]; then
+	if [ "$OPENAMP_BUILD" -eq 1 ]; then
 		pr_info "Append ${BR2_DEFCONFIG_DIR}/openamp_fragment"
 		grep -q BR2_PACKAGE_EFINIX_TI375_REMOTEPROC ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG} || \
 		cat ${BR2_DEFCONFIG_DIR}/openamp_fragment >> ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG}
 	fi
 
-        if [ $X11_GRAPHICS ]; then
+        if [ "$X11_GRAPHICS" -eq 1 ]; then
 		pr_info "Append ${BR2_DEFCONFIG_DIR}/x11_fragment"
                 grep -q BR2_PACKAGE_DESKTOP_ENVIRONMENT ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG} || \
 		cat ${BR2_DEFCONFIG_DIR}/x11_fragment >> ${BR2_DEFCONFIG_DIR}/${BR2_DEFCONFIG}
@@ -853,7 +861,7 @@ function parser()
 				EXTRA_HW_FEATURES+=${OPTARG}
 				;;
 			x)
-				if [ "$UNIFIED_HW" = "1" ]; then
+				if [ "$UNIFIED_HW" -eq 1 ]; then
 					X11_GRAPHICS=1
 					EXTRA_HW_FEATURES="sdhc,ethernet,fb,dma,usb,"
 					if [ $BOARD = "ti375c529" ]; then
@@ -872,7 +880,7 @@ function parser()
 				;;
 			k)
 				KERNEL_SELECTION="${OPTARG}"
-				if [ "$KERNEL_SELECTION" != "1" ] && [ "$KERNEL_SELECTION" ! = "2" ]; then
+				if [ "$KERNEL_SELECTION" != "1" ] && [ "$KERNEL_SELECTION" != "2" ]; then
 					pr_err "Unsupported kernel selection: $KERNEL_SELECTION"
 					return 1
 				fi
@@ -892,11 +900,11 @@ function parser()
 
 parser "$@"
 
-if [ $OPENAMP_BUILD ] && [ "$UNIFIED_HW" != "1" ]; then
+if [ "$OPENAMP_BUILD" -eq 1 ] && [ "$UNIFIED_HW" -ne 1 ]; then
 	pr_err "-o option requires -u to be set."
 	return 1
 fi
-if [ $OPENAMP_BUILD ]; then
+if [ "$OPENAMP_BUILD" -eq 1 ]; then
 	EXTRA_HW_FEATURES+="remoteproc,"
 fi
 
@@ -938,7 +946,7 @@ fi
 
 sanity_check || return 1
 
-if [ $EXAMPLE_DESIGN ]; then
+if [ "$EXAMPLE_DESIGN" -eq 1 ]; then
 	if [ "$BOARD" = "ti375n1156" ] || [ "$BOARD" = "ti375c529" ]; then
 		EXTRA_HW_FEATURES+="sdhc,ethernet,"
 	fi
