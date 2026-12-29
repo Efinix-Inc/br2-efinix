@@ -1,23 +1,24 @@
-From ef2b6b85b6beb2d7d937fff9ca4b627174c9a0e4 Mon Sep 17 00:00:00 2001
+From d22d904aae396f2e65b6b5b4b51b365bcd31280b Mon Sep 17 00:00:00 2001
 From: Mohamad Noor Alim Hussin <mnalim@efinixinc.com>
 Date: Thu, 31 Jul 2025 13:18:46 +0800
 Subject: [PATCH] package/htop: upgrade 3.0.5 -> 3.1.0
 
 Signed-off-by: Mohamad Noor Alim Hussin <mnalim@efinixinc.com>
 ---
- package/htop/htop.hash | 2 +-
+ package/htop/htop.hash | 4 ++--
  package/htop/htop.mk   | 2 +-
- 2 files changed, 2 insertions(+), 2 deletions(-)
+ 2 files changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/package/htop/htop.hash b/package/htop/htop.hash
-index 34d95eb7a1..20f46573ae 100644
+index 34d95eb7a1..f430a2f9b5 100644
 --- a/package/htop/htop.hash
 +++ b/package/htop/htop.hash
 @@ -1,3 +1,3 @@
  # Locally calculated
 -sha256  123476d56a5e6a219654eebb6b2ec747dfa364f39c01a6475bf8030a25c81bff  htop-ce6d60e7def146c13d0b8bca4642e7401a0a8995.tar.gz
+-sha256  c228cc14df980a23ea0c3c9ac957b904dd6a8514f6283db403de22e9179471be  COPYING
 +sha256	200a4f9331d0e5048bf9bda6a8dee38248c557e471b9e57ff3784853efd613a9  htop-3.1.0.tar.gz
- sha256  c228cc14df980a23ea0c3c9ac957b904dd6a8514f6283db403de22e9179471be  COPYING
++sha256  8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643  COPYING
 diff --git a/package/htop/htop.mk b/package/htop/htop.mk
 index bb2bcb29ae..c66fc39559 100644
 --- a/package/htop/htop.mk
