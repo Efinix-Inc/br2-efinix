@@ -1,3 +1,17 @@
+br2-efinix 2025.02.7.2,
+
+	Update documents such as readme, framebuffer and x11
+	Ti375c529: update unified_hw design
+	Add support for AMP solution on Efinix TI375C529
+	Bump sapphire-soc-dt-generator v3.3 to v3.4
+
+	Issue resolved
+	Fix boot hart to hart 0 on OpenSBI
+	Fix eMMC to use 35 degree TxCLK for init and non-HS400 modes
+	Fix eMMC driver to support newer tuning algorithm on eMMC RTL v1.3
+	Fix U-Boot cyclic function took too long warning
+	Fix unbounded variables in init.sh
+
 br2-efinix 2025.02.7.1,
 
 	Introduce new Linux kernel 6.6 support for both RV32 and RV64
