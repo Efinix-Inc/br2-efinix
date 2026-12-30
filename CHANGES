@@ -1,3 +1,17 @@
+br2-efinix 2021.05.13,
+
+	Enable diffutils, lrzsz, stat packages
+	Enable kernel loop device, sysvipc, nfsv4 kernel configuration
+	Enable U-boot hush parser for scripting
+	Update documents such as readme, framebuffer, ethernet and unified hw design
+
+	Issue resolved
+	Fix eMMC driver to use 135 degree TxCLK for init and non-HS400 modes
+	Fix eMMC driver to support newer tuning algorithm on eMMC RTL v1.3
+	Fix GPIO driver to support multiple GPIO driver instances
+	Fix U-Boot ethernet driver for Ti180J484 devkit
+	Add quirks to SD host driver to handle slow SD card
+
 br2-efinix 2021.05.12,
 
 	Add Linux SDIO controller driver
